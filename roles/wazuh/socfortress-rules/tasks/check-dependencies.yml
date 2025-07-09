@@ -1,0 +1,70 @@
+---
+# tasks/check-dependencies.yml
+- name: Check if running as root
+  assert:
+    that:
+      - ansible_user_id == "root" or ansible_become
+    fail_msg: "This role must be run with root privileges"
+
+- name: Check system architecture
+  assert:
+    that:
+      - ansible_architecture == "x86_64"
+    fail_msg: "Incompatible system. Must be run on 64-bit (x86_64) system"
+
+- name: Detect package manager
+  set_fact:
+    detected_package_manager: |
+      {% if ansible_pkg_mgr == 'yum' %}yum
+      {% elif ansible_pkg_mgr == 'zypper' %}zypper
+      {% elif ansible_pkg_mgr == 'apt' %}apt-get
+      {% else %}unknown
+      {% endif %}
+
+- name: Fail if package manager not supported
+  fail:
+    msg: "Unsupported package manager: {{ ansible_pkg_mgr }}"
+  when: detected_package_manager == 'unknown'
+
+- name: Check if Wazuh Manager is installed
+  block:
+    - name: Check Wazuh Manager installation (RPM-based)
+      shell: rpm -qa | grep -q wazuh-manager
+      register: wazuh_rpm_check
+      failed_when: false
+      changed_when: false
+      when: detected_package_manager in ['yum', 'zypper']
+
+    - name: Check Wazuh Manager installation (DEB-based)
+      shell: apt list --installed 2>/dev/null | grep -q wazuh-manager
+      register: wazuh_deb_check
+      failed_when: false
+      changed_when: false
+      when: detected_package_manager == 'apt-get'
+
+    - name: Set Wazuh installation status
+      set_fact:
+        wazuh_manager_installed: |
+          {% if detected_package_manager in ['yum', 'zypper'] %}
+          {{ wazuh_rpm_check.rc == 0 }}
+          {% elif detected_package_manager == 'apt-get' %}
+          {{ wazuh_deb_check.rc == 0 }}
+          {% else %}
+          false
+          {% endif %}
+
+- name: Fail if Wazuh Manager not installed
+  fail:
+    msg: "Wazuh Manager software could not be found or is not installed"
+  when: not wazuh_manager_installed
+
+- name: Install git if not present
+  package:
+    name: git
+    state: present
+
+- name: Verify git installation
+  command: git --version
+  register: git_version_check
+  changed_when: false
+  failed_when: git_version_check.rc != 0

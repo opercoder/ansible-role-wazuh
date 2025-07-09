@@ -1,0 +1,59 @@
+---
+# tasks/install-rules.yml
+- name: Set SOCFortress variables
+  set_fact:
+    socfortress_repo_url: "https://github.com/socfortress/Wazuh-Rules.git"
+    socfortress_temp_dir: "/tmp/Wazuh-Rules-{{ ansible_date_time.epoch }}"
+
+- name: Clone SOCFortress rules repository
+  git:
+    repo: "{{ socfortress_repo_url }}"
+    dest: "{{ socfortress_temp_dir }}"
+    force: yes
+  register: git_clone_result
+
+- name: Find all XML rule files
+  find:
+    paths: "{{ socfortress_temp_dir }}"
+    patterns: "*.xml"
+    recurse: yes
+  register: all_xml_files
+
+- name: Display found files count
+  debug:
+    msg: "Found {{ all_xml_files.matched }} XML files in SOCFortress repository"
+
+- name: Create rules directory if not exists
+  file:
+    path: /var/ossec/etc/rules
+    state: directory
+    owner: wazuh
+    group: wazuh
+    mode: "0750"
+
+- name: Install SOCFortress rule files
+  copy:
+    src: "{{ item.path }}"
+    dest: "/var/ossec/etc/rules/{{ item.path | basename }}"
+    owner: wazuh
+    group: wazuh
+    mode: "0660"
+    remote_src: yes
+  loop: "{{ all_xml_files.files }}"
+  register: rules_installation
+
+- name: Set installation statistics
+  set_fact:
+    installation_stats:
+      rules_count: "{{ all_xml_files.matched }}"
+      temp_dir: "{{ socfortress_temp_dir }}"
+
+- name: Save version information
+  template:
+    src: version-info.j2
+    dest: "/tmp/socfortress_version_{{ ansible_date_time.epoch }}.txt"
+    mode: "0644"
+  vars:
+    installation_date: "{{ ansible_date_time.iso8601 }}"
+    git_commit: "{{ git_clone_result.after | default('unknown') }}"
+    files_installed: "{{ all_xml_files.matched }}"

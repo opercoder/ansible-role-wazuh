@@ -1,0 +1,33 @@
+---
+# tasks/backup-rules.yml
+- name: Create backup directory
+  file:
+    path: "/tmp/wazuh_rules_backup_{{ ansible_date_time.epoch }}"
+    state: directory
+    mode: "0755"
+  register: backup_location
+
+- name: Check if custom rules exist
+  find:
+    paths: "/var/ossec/etc/rules"
+    patterns: "*.xml"
+  register: existing_rules
+
+- name: Backup existing rules
+  shell: |
+    if [ -d /var/ossec/etc/rules ] && [ "$(ls -A /var/ossec/etc/rules 2>/dev/null)" ]; then
+      cp -r /var/ossec/etc/rules/* {{ backup_location.path }}/
+      echo "Backup created: {{ backup_location.path }}"
+    else
+      echo "No existing rules to backup"
+    fi
+  register: backup_result
+  when: existing_rules.matched > 0
+
+- name: Display backup information
+  debug:
+    msg: |
+      Backup Information:
+      - Location: {{ backup_location.path }}
+      - Files backed up: {{ existing_rules.matched }}
+      - Status: {{ backup_result.stdout | default('No backup needed') }}

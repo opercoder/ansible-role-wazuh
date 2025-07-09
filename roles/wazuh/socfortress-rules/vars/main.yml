@@ -1,0 +1,20 @@
+---
+# vars/main.yml
+socfortress_repo_url: "https://github.com/socfortress/Wazuh-Rules.git"
+socfortress_backup_enabled: true
+socfortress_temp_dir_base: "/tmp/Wazuh-Rules"
+
+# Decoder files that should be moved to decoders directory
+socfortress_decoder_files:
+  - "decoder-linux-sysmon.xml"
+  - "yara_decoders.xml"
+  - "auditd_decoders.xml"
+  - "naxsi-opnsense_decoders.xml"
+  - "maltrail_decoders.xml"
+  - "decoder-manager-logs.xml"
+
+# Health check parameters
+socfortress_health_check:
+  port_wait_timeout: 60
+  service_startup_delay: 20
+  port_check_delay: 10
