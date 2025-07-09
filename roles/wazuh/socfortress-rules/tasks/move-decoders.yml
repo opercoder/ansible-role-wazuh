@@ -1,0 +1,45 @@
+---
+# tasks/move-decoders.yml
+- name: Define decoder files to move
+  set_fact:
+    decoder_files:
+      - "decoder-linux-sysmon.xml"
+      - "yara_decoders.xml"
+      - "auditd_decoders.xml"
+      - "naxsi-opnsense_decoders.xml"
+      - "maltrail_decoders.xml"
+      - "decoder-manager-logs.xml"
+
+- name: Create decoders directory if not exists
+  file:
+    path: /var/ossec/etc/decoders
+    state: directory
+    owner: wazuh
+    group: wazuh
+    mode: "0750"
+
+- name: Check which decoder files exist in rules directory
+  stat:
+    path: "/var/ossec/etc/rules/{{ item }}"
+  register: decoder_files_check
+  loop: "{{ decoder_files }}"
+
+- name: Move decoder files to decoders directory
+  command: mv "/var/ossec/etc/rules/{{ item.item }}" "/var/ossec/etc/decoders/{{ item.item }}"
+  when: item.stat.exists
+  loop: "{{ decoder_files_check.results }}"
+  register: decoder_moves
+
+- name: Set decoder move statistics
+  set_fact:
+    decoder_move_stats:
+      moved_count: "{{ decoder_moves.results | selectattr('changed', 'equalto', true) | list | length | int }}"
+      files_moved: "{{ decoder_moves.results | selectattr('changed', 'equalto', true) | map(attribute='item.item') | list }}"
+
+- name: Display moved decoders
+  debug:
+    msg: |
+      Decoder Movement Summary:
+      - Files moved: {{ decoder_move_stats.moved_count }}
+      - Moved files: {{ decoder_move_stats.files_moved | join(', ') }}
+  when: decoder_move_stats.moved_count | int > 0

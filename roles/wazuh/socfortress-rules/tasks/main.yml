@@ -1,0 +1,55 @@
+---
+# tasks/main.yml
+- name: SOCFortress Rules Installation
+  block:
+    - name: Display installation banner
+      debug:
+        msg: |
+          ===================================
+          SOCFortress Rules Installation
+          ===================================
+          Target: {{ inventory_hostname }}
+          Timestamp: {{ ansible_date_time.iso8601 }}
+
+    - name: Check system dependencies
+      include_tasks: check-dependencies.yml
+
+    - name: Backup existing rules
+      include_tasks: backup-rules.yml
+      when: socfortress_backup_enabled | default(true)
+
+    - name: Install SOCFortress rules
+      include_tasks: install-rules.yml
+
+    - name: Move decoder files to correct location
+      include_tasks: move-decoders.yml
+
+    - name: Perform health check
+      include_tasks: health-check.yml
+
+    - name: Display installation summary
+      debug:
+        msg: |
+          ===================================
+          SOCFortress Installation Complete
+          ===================================
+          Backup location: {{ backup_location.path | default('Not created') }}
+          Rules installed: {{ installation_stats.rules_count | default('Unknown') }}
+          Decoders moved: {{ decoder_move_stats.moved_count | default('0') }}
+          Service status: {{ health_check_result.status | default('Unknown') }}
+          
+          Get started with SOCFortress free tier: https://www.socfortress.co/trial.html
+
+  rescue:
+    - name: Installation failed - restore backup
+      include_tasks: restore-backup.yml
+      when: backup_location is defined
+
+    - name: Fail with helpful message
+      fail:
+        msg: |
+          SOCFortress rules installation failed!
+          {% if backup_location is defined %}
+          Backup restored from: {{ backup_location.path }}
+          {% endif %}
+          Check /var/ossec/logs/ossec.log for details.

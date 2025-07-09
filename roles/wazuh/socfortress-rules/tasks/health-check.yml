@@ -1,0 +1,65 @@
+---
+# tasks/health-check.yml
+- name: Restart Wazuh Manager service
+  systemd:
+    name: wazuh-manager
+    state: restarted
+    daemon_reload: yes
+  notify: "verify wazuh manager status"
+
+- name: Wait for Wazuh Manager to start
+  wait_for:
+    port: 55000
+    delay: 10
+    timeout: 60
+  register: port_check
+
+- name: Wait additional time for service to fully initialize
+  pause:
+    seconds: 20
+
+- name: Check Wazuh Manager service status
+  systemd:
+    name: wazuh-manager
+  register: service_status
+
+- name: Check for wazuh-logcollector status
+  shell: /var/ossec/bin/wazuh-control status | grep -q 'wazuh-logcollector not running'
+  register: logcollector_check
+  failed_when: false
+  changed_when: false
+
+- name: Determine health status
+  set_fact:
+    health_check_result:
+      status: |
+        {% if service_status.status.ActiveState == 'active' and logcollector_check.rc != 0 %}
+        healthy
+        {% else %}
+        unhealthy
+        {% endif %}
+      service_state: "{{ service_status.status.ActiveState }}"
+      logcollector_running: "{{ logcollector_check.rc != 0 }}"
+
+- name: Fail if service is unhealthy
+  fail:
+    msg: |
+      Wazuh Manager Service is not healthy!
+      Service state: {{ health_check_result.service_state }}
+      Logcollector running: {{ health_check_result.logcollector_running }}
+      Please check /var/ossec/logs/ossec.log for details.
+  when: health_check_result.status == 'unhealthy'
+
+- name: Display success message
+  debug:
+    msg: |
+      ✅ Wazuh Manager Service is healthy!
+
+      🎉 SOCFortress rules installation completed successfully!
+
+      📚 Get started with SOCFortress:
+      - Free tier: https://www.socfortress.co/trial.html
+      - Documentation: https://docs.socfortress.co
+
+      Happy Defending! 🛡️
+  when: health_check_result.status == 'healthy'

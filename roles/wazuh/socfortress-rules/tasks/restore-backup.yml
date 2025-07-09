@@ -1,0 +1,32 @@
+---
+# tasks/restore-backup.yml
+- name: Stop Wazuh Manager for backup restoration
+  systemd:
+    name: wazuh-manager
+    state: stopped
+
+- name: Clear current rules directory
+  shell: rm -rf /var/ossec/etc/rules/*
+  args:
+    warn: false
+
+- name: Restore rules from backup
+  shell: |
+    if [ -d "{{ backup_location.path }}" ] && [ "$(ls -A {{ backup_location.path }})" ]; then
+      cp -r {{ backup_location.path }}/* /var/ossec/etc/rules/
+      chown -R wazuh:wazuh /var/ossec/etc/rules/
+      chmod -R 660 /var/ossec/etc/rules/*
+      echo "Backup restored successfully"
+    else
+      echo "No backup found to restore"
+    fi
+  register: restore_result
+
+- name: Start Wazuh Manager after restoration
+  systemd:
+    name: wazuh-manager
+    state: started
+
+- name: Display restoration result
+  debug:
+    msg: "{{ restore_result.stdout }}"
